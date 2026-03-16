@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trip Splitter</title>
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --card: #ffffff;
+      --muted: #6b7280;
+      --text: #111827;
+      --blue: #2563eb;
+      --blue-dark: #1d4ed8;
+      --border: #e5e7eb;
+      --danger: #dc2626;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at top, #eef3ff 0%, var(--bg) 35%);
+      color: var(--text);
+    }
+
+    .container { max-width: 1100px; margin: 24px auto 48px; padding: 0 16px; }
+    h1 { margin-bottom: 6px; }
+    .subtitle { color: var(--muted); margin-top: 0; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 1.3fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 980px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 2px 8px rgba(2, 6, 23, 0.05);
+      padding: 16px;
+    }
+
+    .card h2 { margin: 0 0 10px; font-size: 1.1rem; }
+    label { display: block; font-weight: 600; margin: 10px 0 6px; font-size: .92rem; }
+
+    input, select, button {
+      width: 100%;
+      border: 1px solid #d1d5db;
+      border-radius: 10px;
+      padding: 10px;
+      font: inherit;
+      background: #fff;
+    }
+
+    .row { display: flex; gap: 8px; }
+    .row > * { flex: 1; }
+
+    button {
+      border: 0;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--blue);
+      color: #fff;
+      transition: .15s ease;
+    }
+    button:hover { background: var(--blue-dark); }
+    button.secondary { background: #e5e7eb; color: #111827; }
+    button.secondary:hover { background: #d1d5db; }
+    button.danger { background: #fee2e2; color: #991b1b; }
+    button.danger:hover { background: #fecaca; }
+
+    .hint { color: var(--muted); font-size: .88rem; margin-top: 4px; }
+    .hidden { display: none; }
+
+    ul { list-style: none; margin: 10px 0 0; padding: 0; }
+    li {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 8px;
+      background: #fafafa;
+    }
+
+    .item-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .pill {
+      border-radius: 999px;
+      padding: 2px 8px;
+      background: #e0e7ff;
+      color: #3730a3;
+      font-size: .78rem;
+      margin-left: 6px;
+    }
+
+    .result-list li { display: flex; justify-content: space-between; align-items: center; }
+    .empty { color: var(--muted); font-style: italic; }
+
+    .summary {
+      margin-top: 16px;
+      background: #eef6ff;
+      border: 1px solid #c7ddff;
+      border-radius: 10px;
+      padding: 10px;
+      color: #1e3a8a;
+      font-size: .92rem;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>Trip Splitter</h1>
+    <p class="subtitle">Split trip expenses like Splitwise: add people, track expenses, and calculate minimal settlements.</p>
+
+    <section class="layout">
+      <div>
+        <article class="card">
+          <h2>1) People</h2>
+          <div class="row">
+            <input id="personName" placeholder="e.g. Alex" />
+            <button id="addPersonBtn" type="button">Add</button>
+          </div>
+          <ul id="peopleList"></ul>
+        </article>
+
+        <article class="card" style="margin-top:16px;">
+          <h2>2) Expenses</h2>
+          <ul id="expensesList"></ul>
+        </article>
+      </div>
+
+      <div>
+        <article class="card">
+          <h2>3) Add Expense</h2>
+          <label>Description</label>
+          <input id="expenseDesc" placeholder="Hotel, dinner, taxi..." />
+
+          <div class="row">
+            <div>
+              <label>Amount ($)</label>
+              <input id="expenseAmount" type="number" min="0" step="0.01" />
+            </div>
+            <div>
+              <label>Paid by</label>
+              <select id="expensePaidBy"></select>
+            </div>
+          </div>
+
+          <label>Split with (Ctrl/Cmd + click for multiple)</label>
+          <select id="expenseSplitWith" multiple size="6"></select>
+
+          <label>Split type</label>
+          <select id="splitType">
+            <option value="equal">Equal</option>
+            <option value="shares">By shares (weights)</option>
+            <option value="exact">Exact amounts</option>
+          </select>
+
+          <div id="splitValuesWrap" class="hidden">
+            <label id="splitValuesLabel">Custom values (comma-separated, in selected order)</label>
+            <input id="splitValues" placeholder="e.g. 1,2,1" />
+            <div class="hint" id="splitHint"></div>
+          </div>
+
+          <div class="row" style="margin-top:12px;">
+            <button id="addExpenseBtn" type="button">Add Expense</button>
+            <button id="clearInputsBtn" type="button" class="secondary">Clear Inputs</button>
+          </div>
+        </article>
+
+        <article class="card" style="margin-top:16px;">
+          <h2>4) Calculate</h2>
+          <div class="row">
+            <button id="calculateBtn" type="button">Calculate Settlements</button>
+            <button id="resetBtn" type="button" class="secondary">Reset All</button>
+          </div>
+          <div class="summary">If A owes B and B owes C, this tool simplifies so A can pay C directly when possible.</div>
+
+          <h3>Balances</h3>
+          <ul id="balancesList" class="result-list"></ul>
+
+          <h3>Suggested payments</h3>
+          <ul id="transfersList" class="result-list"></ul>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const state = { people: [], expenses: [] };
+    const $ = (id) => document.getElementById(id);
+    const fmt = (n) => `$${n.toFixed(2)}`;
+    const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+    function renderPeople() {
+      const peopleList = $("peopleList");
+      const paidBy = $("expensePaidBy");
+      const splitWith = $("expenseSplitWith");
+      peopleList.innerHTML = "";
+      paidBy.innerHTML = "";
+      splitWith.innerHTML = "";
+
+      if (!state.people.length) {
+        peopleList.innerHTML = `<li class="empty">No people added yet.</li>`;
+      }
+
+      state.people.forEach((name, idx) => {
+        const li = document.createElement("li");
+        li.innerHTML = `
+          <div class="item-head">
+            <div><span class="mono">${idx + 1}.</span> ${name}</div>
+            <button class="danger" type="button" data-remove-person="${name}" style="width:auto;padding:6px 9px;">Remove</button>
+          </div>`;
+        peopleList.appendChild(li);
+
+        const opt1 = new Option(name, name);
+        const opt2 = new Option(name, name);
+        paidBy.appendChild(opt1);
+        splitWith.appendChild(opt2);
+      });
+    }
+
+    function renderExpenses() {
+      const list = $("expensesList");
+      list.innerHTML = "";
+      if (!state.expenses.length) {
+        list.innerHTML = `<li class="empty">No expenses yet.</li>`;
+        return;
+      }
+
+      state.expenses.forEach((exp, idx) => {
+        const li = document.createElement("li");
+        li.innerHTML = `
+          <div class="item-head">
+            <div>
+              <strong>${exp.description || "(no description)"}</strong> - ${fmt(exp.amount)} paid by ${exp.paidBy}
+              <span class="pill">${exp.splitType}</span>
+              <div class="hint">Split with: ${exp.splitWith.join(", ")}</div>
+              ${exp.customValues.length ? `<div class="hint">Values: ${exp.customValues.join(", ")}</div>` : ""}
+            </div>
+            <button class="danger" type="button" data-remove-expense="${idx}" style="width:auto;padding:6px 9px;">Delete</button>
+          </div>`;
+        list.appendChild(li);
+      });
+    }
+
+    function renderSplitHelp() {
+      const mode = $("splitType").value;
+      const wrap = $("splitValuesWrap");
+      const label = $("splitValuesLabel");
+      const hint = $("splitHint");
+
+      if (mode === "equal") {
+        wrap.classList.add("hidden");
+        return;
+      }
+
+      wrap.classList.remove("hidden");
+      if (mode === "shares") {
+        label.textContent = "Shares (comma-separated, in selected order)";
+        $("splitValues").placeholder = "e.g. 1,2,1";
+        hint.textContent = "Higher share = pays a larger portion.";
+      } else {
+        label.textContent = "Exact amounts (comma-separated, in selected order)";
+        $("splitValues").placeholder = "e.g. 20,35,45";
+        hint.textContent = "Exact amounts must add up to total expense.";
+      }
+    }
+
+    function selectedValues(selectEl) {
+      return [...selectEl.options].filter((o) => o.selected).map((o) => o.value);
+    }
+
+    function parseCustomValues(raw, expectedCount) {
+      const values = raw.split(",").map((x) => Number(x.trim())).filter(Number.isFinite);
+      if (values.length !== expectedCount) {
+        throw new Error(`Need exactly ${expectedCount} values.`);
+      }
+      if (values.some((v) => v < 0)) {
+        throw new Error("Values cannot be negative.");
+      }
+      return values;
+    }
+
+    function clearExpenseInputs() {
+      $("expenseDesc").value = "";
+      $("expenseAmount").value = "";
+      $("splitValues").value = "";
+      $("splitType").value = "equal";
+      [...$("expenseSplitWith").options].forEach((o) => (o.selected = false));
+      renderSplitHelp();
+    }
+
+    function addPerson() {
+      const name = $("personName").value.trim();
+      if (!name) return;
+      if (state.people.includes(name)) {
+        alert("Person already exists.");
+        return;
+      }
+      state.people.push(name);
+      $("personName").value = "";
+      renderPeople();
+    }
+
+    function addExpense() {
+      if (!state.people.length) return alert("Add people first.");
+
+      const description = $("expenseDesc").value.trim();
+      const amount = Number($("expenseAmount").value);
+      const paidBy = $("expensePaidBy").value;
+      const splitWith = selectedValues($("expenseSplitWith"));
+      const splitType = $("splitType").value;
+
+      if (!Number.isFinite(amount) || amount <= 0) return alert("Enter a valid amount (> 0).");
+      if (!paidBy) return alert("Select who paid.");
+      if (!splitWith.length) return alert("Choose at least one person to split with.");
+
+      let customValues = [];
+      if (splitType !== "equal") {
+        try {
+          customValues = parseCustomValues($("splitValues").value.trim(), splitWith.length);
+        } catch (err) {
+          return alert(err.message);
+        }
+      }
+
+      state.expenses.push({
+        description,
+        amount: round2(amount),
+        paidBy,
+        splitWith,
+        splitType,
+        customValues
+      });
+
+      renderExpenses();
+      clearExpenseInputs();
+    }
+
+    function removePerson(name) {
+      const involved = state.expenses.some((e) => e.paidBy === name || e.splitWith.includes(name));
+      if (involved) {
+        alert("Cannot remove this person while they are used in expenses. Delete related expenses first.");
+        return;
+      }
+      state.people = state.people.filter((p) => p !== name);
+      renderPeople();
+    }
+
+    function removeExpense(index) {
+      state.expenses.splice(index, 1);
+      renderExpenses();
+    }
+
+    function calculate() {
+      if (!state.people.length || !state.expenses.length) return alert("Add people and expenses first.");
+
+      const balance = Object.fromEntries(state.people.map((p) => [p, 0]));
+
+      for (const exp of state.expenses) {
+        balance[exp.paidBy] = round2(balance[exp.paidBy] + exp.amount);
+        const owed = {};
+
+        if (exp.splitType === "equal") {
+          const each = exp.amount / exp.splitWith.length;
+          exp.splitWith.forEach((name) => (owed[name] = each));
+        } else if (exp.splitType === "shares") {
+          const totalShares = exp.customValues.reduce((a, b) => a + b, 0);
+          if (totalShares <= 0) return alert(`Invalid shares in expense: ${exp.description || "(no description)"}`);
+          exp.splitWith.forEach((name, i) => (owed[name] = (exp.amount * exp.customValues[i]) / totalShares));
+        } else {
+          const sum = round2(exp.customValues.reduce((a, b) => a + b, 0));
+          if (Math.abs(sum - exp.amount) > 0.01) {
+            return alert(`Exact split for "${exp.description || "(no description)"}" must add to ${fmt(exp.amount)}.`);
+          }
+          exp.splitWith.forEach((name, i) => (owed[name] = exp.customValues[i]));
+        }
+
+        Object.entries(owed).forEach(([name, val]) => {
+          balance[name] = round2(balance[name] - val);
+        });
+      }
+
+      const balancesList = $("balancesList");
+      balancesList.innerHTML = "";
+      Object.entries(balance).forEach(([name, val]) => {
+        const li = document.createElement("li");
+        li.innerHTML = `<span>${name}</span><strong>${val >= 0 ? "+" : ""}${fmt(round2(val))}</strong>`;
+        balancesList.appendChild(li);
+      });
+
+      const creditors = [];
+      const debtors = [];
+      Object.entries(balance).forEach(([name, val]) => {
+        const v = round2(val);
+        if (v > 0.009) creditors.push({ name, amount: v });
+        if (v < -0.009) debtors.push({ name, amount: -v });
+      });
+
+      creditors.sort((a, b) => b.amount - a.amount);
+      debtors.sort((a, b) => b.amount - a.amount);
+
+      const transfers = [];
+      let i = 0, j = 0;
+      while (i < debtors.length && j < creditors.length) {
+        const pay = round2(Math.min(debtors[i].amount, creditors[j].amount));
+        if (pay > 0) {
+          transfers.push({ from: debtors[i].name, to: creditors[j].name, amount: pay });
+          debtors[i].amount = round2(debtors[i].amount - pay);
+          creditors[j].amount = round2(creditors[j].amount - pay);
+        }
+        if (debtors[i].amount <= 0.009) i++;
+        if (creditors[j].amount <= 0.009) j++;
+      }
+
+      const transfersList = $("transfersList");
+      transfersList.innerHTML = "";
+      if (!transfers.length) {
+        transfersList.innerHTML = `<li>All settled up 🎉</li>`;
+      } else {
+        transfers.forEach((t) => {
+          const li = document.createElement("li");
+          li.innerHTML = `<span>${t.from} → ${t.to}</span><strong>${fmt(t.amount)}</strong>`;
+          transfersList.appendChild(li);
+        });
+      }
+    }
+
+    function resetAll() {
+      state.people = [];
+      state.expenses = [];
+      clearExpenseInputs();
+      renderPeople();
+      renderExpenses();
+      $("balancesList").innerHTML = "";
+      $("transfersList").innerHTML = "";
+    }
+
+    $("addPersonBtn").addEventListener("click", addPerson);
+    $("addExpenseBtn").addEventListener("click", addExpense);
+    $("clearInputsBtn").addEventListener("click", clearExpenseInputs);
+    $("calculateBtn").addEventListener("click", calculate);
+    $("resetBtn").addEventListener("click", resetAll);
+    $("splitType").addEventListener("change", renderSplitHelp);
+
+    $("peopleList").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-remove-person]");
+      if (!btn) return;
+      removePerson(btn.dataset.removePerson);
+    });
+
+    $("expensesList").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-remove-expense]");
+      if (!btn) return;
+      removeExpense(Number(btn.dataset.removeExpense));
+    });
+
+    $("personName").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") addPerson();
+    });
+
+    renderPeople();
+    renderExpenses();
+    renderSplitHelp();
+  </script>
+</body>
+</html>
